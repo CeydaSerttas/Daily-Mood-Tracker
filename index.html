@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Daily Mood Tracker — Single File App</title>
+<style>
+  :root{
+    --radius:18px; --shadow:0 14px 40px rgba(0,0,0,.18); --border:1px solid var(--stroke);
+  }
+  body.theme-light{
+    --bg: radial-gradient(1000px 600px at 15% 10%, #bb59bb 0, transparent 60%),
+          radial-gradient(900px 600px at 85% 90%, #31deca 0, transparent 60%),
+          linear-gradient(160deg, #c44040, #aa92e3 60%);
+    --card:#ffffffd9; --stroke:#e6e6f3; --text:#1f2430; --muted:#6d7280; --accent:#8b5cf6;
+    --good:#22c55e; --warn:#ef4444; --ok:#f59e0b; --calm:#06b6d4; --sad:#60a5fa;
+    --ghost:#f3f4f6;
+  }
+  body.theme-dark{
+    --bg: radial-gradient(1200px 700px at 12% 18%, #250605 0, transparent 55%),
+          radial-gradient(1000px 700px at 80% 88%, #0a023c 0, transparent 55%),
+          linear-gradient(160deg, #07082c, #0d1020 70%);
+    --card:#05060bcc; --stroke:#0d1026; --text:#eef2ff; --muted:#a5adcf; --accent:#a78bfa;
+    --good:#22c55e; --warn:#f87171; --ok:#fbbf24; --calm:#22d3ee; --sad:#93c5fd;
+    --ghost:#0b0f1a;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0; background:var(--bg); color:var(--text); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial; display:grid; place-items:center}
+  .wrap{width:min(980px,94vw); position:relative; padding:18px}
+
+  header{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
+  h1{margin:0; font-size:clamp(20px,3.6vw,30px); display:flex; align-items:center; gap:10px}
+  .meta{display:flex; gap:10px; align-items:center; color:var(--muted)}
+  .btn{background:transparent;border:var(--border);color:var(--text);padding:10px 14px;border-radius:12px;font-weight:700;cursor:pointer;transition:all 0.2s ease}
+  .btn:hover{opacity:0.8;transform:translateY(-1px)}
+  .btn:focus{outline:2px solid var(--accent);outline-offset:2px}
+  .btn.primary{background:linear-gradient(180deg, color-mix(in oklab, var(--accent) 80%, white), var(--accent)); color:#fff; border-color:transparent}
+  .btn.ghost{background:var(--ghost); color:var(--text); border-color:transparent}
+  .btn:disabled{opacity:0.5;cursor:not-allowed;transform:none}
+
+  .grid{display:grid; gap:16px; grid-template-columns:1fr;}
+  @media(min-width:860px){ .grid{ grid-template-columns: 1.2fr .8fr } }
+
+  .card{background:var(--card); backdrop-filter: blur(10px); border:var(--border); box-shadow:var(--shadow); border-radius:var(--radius); padding:18px}
+  .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  label{font-size:14px; color:var(--muted)}
+  input[type="date"], input[type="text"], textarea, select{
+    background:transparent; border:var(--border); color:var(--text); padding:10px 12px; border-radius:10px; outline:none;
+    transition:border-color 0.2s ease;
+  }
+  input:focus, textarea:focus{border-color:var(--accent)}
+  textarea{width:100%; min-height:80px; resize:vertical}
+  .moods{display:flex; gap:10px; flex-wrap:wrap}
+  .pill{padding:10px 12px; border-radius:999px; border:var(--border); cursor:pointer; user-select:none; font-weight:800;
+        transition:all 0.2s ease; position:relative}
+  .pill:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,0.15)}
+  .pill:focus{outline:2px solid var(--accent);outline-offset:2px}
+  .pill[tabindex="0"]{} 
+  .pill[data-mood="happy"]{background:color-mix(in oklab, var(--good) 20%, transparent)}
+  .pill[data-mood="ok"]{background:color-mix(in oklab, var(--ok) 20%, transparent)}
+  .pill[data-mood="calm"]{background:color-mix(in oklab, var(--calm) 20%, transparent)}
+  .pill[data-mood="sad"]{background:color-mix(in oklab, var(--sad) 20%, transparent)}
+  .pill[data-mood="tired"]{background:color-mix(in oklab, var(--warn) 12%, transparent)}
+  .pill[data-mood="excited"]{background:color-mix(in oklab, var(--good) 25%, transparent)}
+  .pill[data-mood="stressed"]{background:color-mix(in oklab, var(--warn) 18%, transparent)}
+  .pill.active{outline:3px solid color-mix(in oklab, var(--accent) 45%, transparent);transform:translateY(-2px)}
+
+  .stats{display:grid; grid-template-columns: 1fr; gap:12px}
+  .hist{max-height:280px; overflow:auto}
+  .hist table{width:100%; border-collapse:collapse}
+  .hist th,.hist td{padding:10px; border-bottom:1px dashed color-mix(in oklab, var(--stroke) 60%, transparent); font-size:14px}
+  .hist th{color:var(--muted); text-align:left}
+
+=  .chart{display:flex; align-items:flex-end; gap:8px; height:140px; padding:8px 6px; background:color-mix(in oklab, var(--card) 70%, transparent); border-radius:12px; border:var(--border)}
+  .bar{flex:1; display:flex; align-items:flex-end; justify-content:center}
+  .bar i{display:block; width:20px; border-radius:6px 6px 0 0; background:var(--accent); transition:height 0.3s ease}
+  .bar span{display:block; font-size:11px; color:var(--muted); margin-top:6px}
+
+  .modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);display:none;place-items:center;z-index:1000}
+  .modal.show{display:grid}
+  .modal-content{background:var(--card);border-radius:var(--radius);padding:24px;max-width:400px;width:90%;box-shadow:var(--shadow)}
+  .modal h3{margin:0 0 16px 0;color:var(--text)}
+  .modal p{color:var(--muted);margin:0 0 20px 0}
+  .modal-actions{display:flex;gap:10px;justify-content:flex-end}
+
+  .loading{position:relative}
+  .loading::after{content:'';position:absolute;top:50%;left:50%;width:20px;height:20px;border:2px solid var(--muted);border-top:2px solid var(--accent);border-radius:50%;animation:spin 1s linear infinite;transform:translate(-50%,-50%)}
+  @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+
+  footer{margin-top:8px; color:var(--muted); font-size:13px}
+
+  .status-error{color:var(--warn)!important}
+  .status-success{color:var(--good)!important}
+</style>
+</head>
+<body class="theme-light">
+  <div class="wrap">
+    <header>
+      <h1>✨ Daily Mood Tracker</h1>
+      <div class="meta">
+        <button id="toggleTheme" class="btn" aria-label="Toggle theme">🌙 Dark / ☀️ Light</button>
+        <button id="exportBtn" class="btn" aria-label="Export data">Export JSON</button>
+        <label class="btn ghost" style="cursor:pointer" aria-label="Import data">Import JSON<input id="importFile" type="file" accept="application/json" style="display:none"></label>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <form id="moodForm" novalidate>
+          <div class="row">
+            <label for="date">Date</label>
+            <input type="date" id="date" required aria-describedby="date-error" />
+            <div id="date-error" class="error" style="display:none;color:var(--warn);font-size:12px"></div>
+          </div>
+          <div style="height:8px"></div>
+          <div>
+            <label>Mood *</label>
+            <div class="moods" id="moods" role="radiogroup" aria-label="Select your mood">
+              <div class="pill" data-mood="happy" tabindex="0" role="radio" aria-checked="false">😊 Happy</div>
+              <div class="pill" data-mood="ok" tabindex="0" role="radio" aria-checked="false">🙂 Okay</div>
+              <div class="pill" data-mood="calm" tabindex="0" role="radio" aria-checked="false">😌 Calm</div>
+              <div class="pill" data-mood="sad" tabindex="0" role="radio" aria-checked="false">😕 Sad</div>
+              <div class="pill" data-mood="tired" tabindex="0" role="radio" aria-checked="false">🥱 Tired</div>
+              <div class="pill" data-mood="excited" tabindex="0" role="radio" aria-checked="false">🤩 Excited</div>
+              <div class="pill" data-mood="stressed" tabindex="0" role="radio" aria-checked="false">😣 Stressed</div>
+            </div>
+            <div id="mood-error" class="error" style="display:none;color:var(--warn);font-size:12px"></div>
+          </div>
+          <div style="height:8px"></div>
+          <div>
+            <label for="tags">Tags (comma separated)</label>
+            <input id="tags" type="text" placeholder="work, gym, coding" aria-describedby="tags-help" />
+            <div id="tags-help" style="font-size:11px;color:var(--muted);margin-top:4px">Optional: Add tags to categorize your day</div>
+          </div>
+          <div style="height:8px"></div>
+          <div>
+            <label for="note">Note</label>
+            <textarea id="note" placeholder="How was your day?" aria-describedby="note-help"></textarea>
+            <div id="note-help" style="font-size:11px;color:var(--muted);margin-top:4px">Optional: Write about your day</div>
+          </div>
+          <div style="height:12px"></div>
+          <div class="row">
+            <button type="submit" id="save" class="btn primary">Save Entry</button>
+            <button type="button" id="delete" class="btn">Delete Entry</button>
+            <div id="status" class="row" style="margin-left:auto; color:var(--muted)"></div>
+          </div>
+        </form>
+      </section>
+
+      <aside class="card stats">
+        <div>
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px">
+            <strong>🗓 Last 7 Days</strong>
+            <span id="streak" style="color:var(--muted)"></span>
+          </div>
+          <div class="chart" id="chart"></div>
+        </div>
+        <div class="hist">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Mood</th><th>Tags</th><th>Note</th></tr>
+            </thead>
+            <tbody id="history"></tbody>
+          </table>
+        </div>
+      </aside>
+    </div>
+
+    <footer>
+      Tip: Use it offline. Data is stored locally in your browser. Export/Import for backup.
+    </footer>
+  </div>
+
+  <div id="confirmModal" class="modal" role="dialog" aria-labelledby="modal-title" aria-hidden="true">
+    <div class="modal-content">
+      <h3 id="modal-title">Confirm Action</h3>
+      <p id="modal-message"></p>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn">Cancel</button>
+        <button id="modal-confirm" class="btn primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const KEY = 'moods_v1';
+  const $ = (id)=>document.getElementById(id);
+  const el = {
+    date: $('date'), moods: $('moods'), tags: $('tags'), note: $('note'),
+    save: $('save'), del: $('delete'), hist: $('history'), status: $('status'),
+    chart: $('chart'), streak: $('streak'), importFile: $('importFile'), exportBtn: $('exportBtn'),
+    form: $('moodForm'), modal: $('confirmModal'), modalTitle: $('modal-title'), 
+    modalMessage: $('modal-message'), modalConfirm: $('modal-confirm'), modalCancel: $('modal-cancel')
+  };
+
+  let db = {};
+  const todayISO = () => new Date(Date.now() - (new Date()).getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const moodsOrder = ['stressed','sad','tired','ok','calm','happy','excited'];
+  const moodScore = { stressed:2, sad:3, tired:4, ok:5, calm:6, happy:7, excited:8 };
+
+  function initDB() {
+    try {
+      const stored = localStorage.getItem(KEY);
+      db = stored ? JSON.parse(stored) : {};
+    } catch (e) {
+      console.error('Failed to load data from localStorage:', e);
+      setStatus('Failed to load saved data', 'error');
+      db = {};
+    }
+  }
+
+  function saveDB() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(db));
+      return true;
+    } catch (e) {
+      console.error('Failed to save data:', e);
+      if (e.name === 'QuotaExceededError') {
+        setStatus('Storage quota exceeded. Please export and clear old data.', 'error');
+      } else {
+        setStatus('Failed to save data', 'error');
+      }
+      return false;
+    }
+  }
+
+  let currentMood = null;
+  let hasUnsavedChanges = false;
+  let isLoading = false;
+
+  const toggleTheme = document.getElementById('toggleTheme');
+  toggleTheme.addEventListener('click', ()=>{
+    document.body.classList.toggle('theme-dark');
+    document.body.classList.toggle('theme-light');
+    try {
+      localStorage.setItem('mood_theme', document.body.classList.contains('theme-dark')?'dark':'light');
+    } catch(e) {
+      console.warn('Failed to save theme preference');
+    }
+    draw();
+  });
+  
+  try {
+    const savedTheme = localStorage.getItem('mood_theme');
+    if(savedTheme){ 
+      document.body.classList.toggle('theme-dark', savedTheme==='dark'); 
+      document.body.classList.toggle('theme-light', savedTheme!=='dark'); 
+    }
+  } catch(e) {
+    console.warn('Failed to load theme preference');
+  }
+
+  el.date.value = todayISO();
+  el.date.max = todayISO(); 
+
+  function validateForm() {
+    let isValid = true;
+    
+    if (!el.date.value) {
+      showFieldError('date-error', 'Date is required');
+      isValid = false;
+    } else {
+      hideFieldError('date-error');
+    }
+    
+    if (!currentMood) {
+      showFieldError('mood-error', 'Please select a mood');
+      isValid = false;
+    } else {
+      hideFieldError('mood-error');
+    }
+    
+    return isValid;
+  }
+
+  function showFieldError(errorId, message) {
+    const errorEl = document.getElementById(errorId);
+    if (errorEl) {
+      errorEl.textContent = message;
+      errorEl.style.display = 'block';
+    }
+  }
+
+  function hideFieldError(errorId) {
+    const errorEl = document.getElementById(errorId);
+    if (errorEl) {
+      errorEl.style.display = 'none';
+    }
+  }
+
+  el.moods.addEventListener('click', (e)=>{
+    const p = e.target.closest('.pill');
+    if(!p) return;
+    selectMood(p);
+  });
+
+  el.moods.addEventListener('keydown', (e) => {
+    const p = e.target.closest('.pill');
+    if (!p) return;
+    
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      selectMood(p);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const pills = [...el.moods.children];
+      const currentIndex = pills.indexOf(p);
+      const nextIndex = e.key === 'ArrowLeft' 
+        ? (currentIndex - 1 + pills.length) % pills.length
+        : (currentIndex + 1) % pills.length;
+      pills[nextIndex].focus();
+    }
+  });
+
+  function selectMood(pillElement) {
+    currentMood = pillElement.dataset.mood;
+    [...el.moods.children].forEach(x => {
+      const isActive = x === pillElement;
+      x.classList.toggle('active', isActive);
+      x.setAttribute('aria-checked', isActive.toString());
+      x.setAttribute('tabindex', isActive ? '0' : '-1');
+    });
+    hasUnsavedChanges = true;
+    hideFieldError('mood-error');
+  }
+
+  [el.tags, el.note].forEach(input => {
+    input.addEventListener('input', () => {
+      hasUnsavedChanges = true;
+    });
+  });
+
+  el.form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (isLoading) return;
+    
+    if (!validateForm()) {
+      setStatus('Please fix the errors above', 'error');
+      return;
+    }
+    
+    saveEntry();
+  });
+
+  function saveEntry() {
+    const d = el.date.value || todayISO();
+    
+    isLoading = true;
+    el.save.disabled = true;
+    el.save.classList.add('loading');
+    
+    setTimeout(() => {
+      db[d] = { 
+        mood: currentMood, 
+        note: el.note.value.trim(), 
+        tags: (el.tags.value||'').split(',').map(s=>s.trim()).filter(Boolean) 
+      };
+      
+      if (saveDB()) {
+        setStatus('Saved ✓', 'success');
+        hasUnsavedChanges = false;
+        draw();
+      }
+      
+      isLoading = false;
+      el.save.disabled = false;
+      el.save.classList.remove('loading');
+    }, 300);
+  }
+
+  el.del.addEventListener('click', () => {
+    const d = el.date.value || todayISO();
+    if (!db[d]) {
+      setStatus('No entry to delete', 'error');
+      return;
+    }
+    
+    showModal(
+      'Delete Entry',
+      `Are you sure you want to delete the entry for ${d}?`,
+      () => {
+        delete db[d];
+        if (saveDB()) {
+          setStatus('Deleted ✓', 'success');
+          hasUnsavedChanges = false;
+          loadEntryForDate(d); 
+          draw();
+        }
+      }
+    );
+  });
+
+  el.date.addEventListener('change', () => {
+    const newDate = el.date.value;
+    
+    if (hasUnsavedChanges) {
+      showModal(
+        'Unsaved Changes',
+        'You have unsaved changes. Do you want to save before switching dates?',
+        () => {
+          if (validateForm()) {
+            saveEntry();
+            setTimeout(() => loadEntryForDate(newDate), 400);
+          }
+        },
+        () => {
+          hasUnsavedChanges = false;
+          loadEntryForDate(newDate);
+        }
+      );
+    } else {
+      loadEntryForDate(newDate);
+    }
+  });
+
+  function loadEntryForDate(dateStr) {
+    const e = db[dateStr];
+    if (e) {
+      currentMood = e.mood;
+      [...el.moods.children].forEach(x => {
+        const isActive = x.dataset.mood === currentMood;
+        x.classList.toggle('active', isActive);
+        x.setAttribute('aria-checked', isActive.toString());
+        x.setAttribute('tabindex', isActive ? '0' : '-1');
+      });
+      el.tags.value = (e.tags||[]).join(', ');
+      el.note.value = e.note||'';
+    } else {
+      currentMood = null;
+      [...el.moods.children].forEach(x => {
+        x.classList.remove('active');
+        x.setAttribute('aria-checked', 'false');
+        x.setAttribute('tabindex', '0');
+      });
+      el.tags.value = '';
+      el.note.value = '';
+    }
+    hasUnsavedChanges = false;
+    hideFieldError('date-error');
+    hideFieldError('mood-error');
+  }
+
+  function showModal(title, message, onConfirm, onCancel = null) {
+    el.modalTitle.textContent = title;
+    el.modalMessage.textContent = message;
+    el.modal.classList.add('show');
+    el.modal.setAttribute('aria-hidden', 'false');
+    el.modalConfirm.focus();
+    
+    const confirmHandler = () => {
+      hideModal();
+      if (onConfirm) onConfirm();
+      cleanup();
+    };
+    
+    const cancelHandler = () => {
+      hideModal();
+      if (onCancel) onCancel();
+      cleanup();
+    };
+    
+    const escHandler = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelHandler();
+      }
+    };
+    
+    const cleanup = () => {
+      el.modalConfirm.removeEventListener('click', confirmHandler);
+      el.modalCancel.removeEventListener('click', cancelHandler);
+      document.removeEventListener('keydown', escHandler);
+    };
+    
+    el.modalConfirm.addEventListener('click', confirmHandler);
+    el.modalCancel.addEventListener('click', cancelHandler);
+    document.addEventListener('keydown', escHandler);
+  }
+
+  function hideModal() {
+    el.modal.classList.remove('show');
+    el.modal.setAttribute('aria-hidden', 'true');
+  }
+
+  el.exportBtn.addEventListener('click', () => {
+    try {
+      const dataStr = JSON.stringify(db, null, 2);
+      const blob = new Blob([dataStr], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `moods-${todayISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setStatus('Exported ✓', 'success');
+    } catch (e) {
+      console.error('Export failed:', e);
+      setStatus('Export failed', 'error');
+    }
+  });
+
+  el.importFile.addEventListener('change', () => {
+    const f = el.importFile.files[0];
+    if (!f) return;
+    
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const imported = JSON.parse(r.result || '{}');
+        if (typeof imported !== 'object' || imported === null) {
+          throw new Error('Invalid data format');
+        }
+        
+        showModal(
+          'Import Data',
+          'This will merge with your existing data. Continue?',
+          () => {
+            Object.assign(db, imported);
+            if (saveDB()) {
+              setStatus('Imported ✓', 'success');
+              loadEntryForDate(el.date.value);
+              draw();
+            }
+          }
+        );
+      } catch (e) {
+        console.error('Import failed:', e);
+        setStatus('Invalid file format', 'error');
+      }
+    };
+    r.onerror = () => setStatus('Failed to read file', 'error');
+    r.readAsText(f);
+    el.importFile.value = ''; 
+  });
+
+  function setStatus(text, type = 'info') {
+    el.status.textContent = text;
+    el.status.className = 'row';
+    if (type === 'error') el.status.classList.add('status-error');
+    else if (type === 'success') el.status.classList.add('status-success');
+    el.status.style.marginLeft = 'auto';
+    
+    setTimeout(() => {
+      el.status.textContent = '';
+      el.status.className = 'row';
+    }, 3000);
+  }
+
+  function draw() {
+    drawHistory();
+    drawStreak();
+    drawChart();
+  }
+
+  function drawHistory() {
+    const entries = Object.keys(db).sort().reverse();
+    const maxEntries = 50;
+    const entriesToShow = entries.slice(0, maxEntries);
+    
+    if (entriesToShow.length === 0) {
+      el.hist.innerHTML = '<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:20px">No entries yet. Start tracking your mood!</td></tr>';
+      return;
+    }
+    
+    const rows = entriesToShow.map(d => {
+      const e = db[d];
+      const tags = (e.tags||[]).join(', ');
+      const note = (e.note||'').replace(/</g,'&lt;').slice(0, 50) + ((e.note||'').length > 50 ? '...' : '');
+      const moodEmoji = {
+        happy: '😊', ok: '🙂', calm: '😌', sad: '😕', 
+        tired: '🥱', excited: '🤩', stressed: '😣'
+      }[e.mood] || '🙂';
+      
+      return `<tr>
+        <td>${d}</td>
+        <td>${moodEmoji} ${e.mood}</td>
+        <td>${tags}</td>
+        <td title="${(e.note||'').replace(/"/g,'&quot;')}">${note}</td>
+      </tr>`;
+    }).join('');
+    
+    el.hist.innerHTML = rows;
+  }
+
+  function drawStreak() {
+    let streak = 0;
+    let cur = new Date(el.date.value || todayISO());
+    
+    while (streak < 365) { 
+      const dISO = new Date(cur.getTime() - cur.getTimezoneOffset() * 60000).toISOString().slice(0,10);
+      if (db[dISO]) {
+        streak++;
+        cur.setDate(cur.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+    
+    el.streak.textContent = streak > 0 ? `🔥 ${streak} day${streak > 1 ? 's' : ''}` : '';
+  }
+
+  function drawChart() {
+    el.chart.innerHTML = '';
+    
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dISO = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10);
+      const e = db[dISO];
+      const score = e ? (moodScore[e.mood] || 5) : 0;
+      const height = Math.round((score / 8) * 120);
+      
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      
+      const indicator = document.createElement('i');
+      indicator.style.height = height + 'px';
+      indicator.title = e ? `${dISO}: ${e.mood}` : `${dISO}: No entry`;
+      if (!e) indicator.style.opacity = '0.3';
+      
+      const label = document.createElement('span');
+      label.textContent = dISO.slice(5);
+      
+      bar.appendChild(indicator);
+      bar.appendChild(label);
+      el.chart.appendChild(bar);
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      e.preventDefault();
+      if (!isLoading && validateForm()) {
+        saveEntry();
+      }
+    }
+    
+    if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
+      e.preventDefault();
+      el.exportBtn.click();
+    }
+    
+    if (e.key >= '1' && e.key <= '7' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const moodIndex = parseInt(e.key) - 1;
+      const pills = [...el.moods.children];
+      if (pills[moodIndex]) {
+        selectMood(pills[moodIndex]);
+      }
+    }
+  });
+
+  window.addEventListener('beforeunload', (e) => {
+    if (hasUnsavedChanges) {
+      e.preventDefault();
+      e.returnValue = 'You have unsaved changes. Are you sure you want to leave?';
+      return e.returnValue;
+    }
+  });
+
+  let autoSaveTimer;
+  function scheduleAutoSave() {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(() => {
+      if (hasUnsavedChanges && currentMood && el.date.value) {
+        saveEntry();
+      }
+    }, 10000); 
+  }
+
+  [el.tags, el.note].forEach(input => {
+    input.addEventListener('input', () => {
+      hasUnsavedChanges = true;
+      scheduleAutoSave();
+    });
+  });
+
+  function init() {
+    initDB();
+    
+    const today = todayISO();
+    if (db[today]) {
+      loadEntryForDate(today);
+    }
+    
+    draw();
+    
+    const firstPill = el.moods.children[0];
+    if (firstPill) {
+      firstPill.setAttribute('tabindex', '0');
+    }
+  }
+
+  init();
+})();
+
+</script>
+</body>
+</html>
